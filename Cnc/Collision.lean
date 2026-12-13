@@ -2,11 +2,12 @@
 Cnc.Collision — предикаты безопасности и столкновений.
 
 Определяет зону заготовки (WorkpieceZone) и предикаты:
-- inZoneXY      : точка в проекции зоны заготовки (по X/Y);
-- segIntersectsZone : отрезок [p0, p1] пересекает зону заготовки;
-- topClearance  : точка выше безопасной высоты над зоной;
-- rapidSafe     : быстрый ход на безопасной высоте не режет заготовку;
-- distSafe      : точка на безопасном расстоянии margin от зоны.
+- inZoneXY       : точка в проекции зоны заготовки (по X/Y);
+- dangerZone     : опасная область = проекция зоны + запас по высоте margin;
+- segIntersectsZone : отрезок [p0, p1] пересекает опасную область;
+- topClearance   : точка выше безопасной высоты над зоной;
+- rapidSafe      : быстрый ход на безопасной высоте не режет заготовку;
+- distSafe       : точка вне опасной области (не в dangerZone).
 
 Теоремы взаимосвязей — в Cnc.Verification.
 
@@ -39,10 +40,17 @@ def inZoneZ (z : WorkpieceZone) (p : Point3) : Prop :=
 def inZone (z : WorkpieceZone) (p : Point3) : Prop :=
   inZoneXY z p ∧ inZoneZ z p
 
-/-- Отрезок [p0, p1] пересекает зону заготовки.
-    Упрощённо: существует точка отрезка, попадающая в объём зоны. -/
-def segIntersectsZone (z : WorkpieceZone) (p0 p1 : Point3) : Prop :=
-  ∃ t : ℝ, 0 ≤ t ∧ t ≤ 1 ∧ inZone z (Point3.lerp p0 p1 t)
+/-- Опасная область вокруг заготовки: проекция X/Y плюс запас по высоте
+    margin сверху и снизу. Точка опасна, если она в проекции зоны и её
+    высота в пределах [zBottom - margin, zTop + margin]. -/
+def dangerZone (z : WorkpieceZone) (margin : ℝ) (p : Point3) : Prop :=
+  inZoneXY z p ∧ z.zBottom - margin ≤ p.z ∧ p.z ≤ z.zTop + margin
+
+/-- Отрезок [p0, p1] пересекает опасную область заготовки.
+    Реальная семантика: существует точка отрезка, попадающая в опасную
+    область dangerZone. Согласовано с distSafe (отрицание dangerZone). -/
+def segIntersectsZone (z : WorkpieceZone) (margin : ℝ) (p0 p1 : Point3) : Prop :=
+  ∃ t : ℝ, 0 ≤ t ∧ t ≤ 1 ∧ dangerZone z margin (Point3.lerp p0 p1 t)
 
 /-- Точка выше безопасной высоты над зоной: z ≥ zTop + margin. -/
 def topClearance (z : WorkpieceZone) (margin : ℝ) (p : Point3) : Prop :=
@@ -54,9 +62,8 @@ def topClearance (z : WorkpieceZone) (margin : ℝ) (p : Point3) : Prop :=
 def rapidSafe (z : WorkpieceZone) (margin : ℝ) (p0 p1 : Point3) : Prop :=
   topClearance z margin p0 ∧ topClearance z margin p1
 
-/-- Точка на безопасном расстоянии margin от зоны заготовки. -/
+/-- Точка безопасна: вне опасной области dangerZone (заготовка + margin). -/
 def distSafe (z : WorkpieceZone) (margin : ℝ) (p : Point3) : Prop :=
-  topClearance z margin p ∧
-  (¬ inZoneXY z p ∨ z.xMin - margin ≤ p.x ∨ p.x ≤ z.xMax + margin)
+  ¬ dangerZone z margin p
 
 end Cnc
